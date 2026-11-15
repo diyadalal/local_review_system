@@ -13,8 +13,7 @@ import tkinter as tk
 from tkinter import ttk
 # Using this to display images
 from PIL import Image, ImageTk
-from AddReviews import open_review_form
-
+from Reviews import open_review_form
 
 def display(event):
     item = modeDropdown.get()
@@ -49,7 +48,7 @@ def displayRestaurants():
         cuisineLabel = tk.Label(restaurantFrame, text="Cuisine: Indian", bg="light grey", fg="black")
         addButton = tk.Button(restaurantFrame, text="add review", bg="light grey", command=lambda: open_review_form(mainWindow, "Restaurant"))
         deleteButton = tk.Button(restaurantFrame, text="delete review", bg="light grey")
-        editButton = tk.Button(restaurantFrame, text="edit review", bg="light grey")
+        editButton = tk.Button(restaurantFrame, text="edit review", bg="light grey", command=lambda: open_review_form(mainWindow, "Restaurant", on_submit=print))
         imageLabel = tk.Label(restaurantFrame, image=ImagePR)
         imageLabel.pack()
         nameLabel.pack()
@@ -71,7 +70,7 @@ def displayMovies():
         genreLabel = tk.Label(movieFrame, text="Genre: action", bg="light grey", fg="black")
         addButton = tk.Button(movieFrame, text="add review", bg="light grey", command=lambda: open_review_form(mainWindow, "Movie"))
         deleteButton = tk.Button(movieFrame, text="delete review", bg="light grey")
-        editButton = tk.Button(movieFrame, text="edit review", bg="light grey")
+        editButton = tk.Button(movieFrame, text="edit review", bg="light grey", command=lambda: open_review_form(mainWindow, "Movie", on_submit=print))
         imageLabel = tk.Label(movieFrame, image=ImagePM)
         imageLabel.pack()
         nameLabel.pack()
@@ -93,7 +92,7 @@ def displayTVShows():
         genreLabel = tk.Label( tvFrame, text="Genre: action", bg="light grey", fg="black")
         addButton = tk.Button( tvFrame, text="add review", bg="light grey", command=lambda: open_review_form(mainWindow, "TV show"))
         deleteButton = tk.Button(tvFrame, text="delete review", bg="light grey")
-        editButton = tk.Button( tvFrame, text="edit review", bg="light grey")
+        editButton = tk.Button( tvFrame, text="edit review", bg="light grey", command=lambda: open_review_form(mainWindow, "TV show", on_submit=print))
         imageLabel = tk.Label( tvFrame, image=ImagePT)
         imageLabel.pack()
         nameLabel.pack()
