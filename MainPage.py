@@ -14,7 +14,7 @@ from tkinter import ttk
 # Using this to display images
 from PIL import Image, ImageTk
 from Reviews import open_review_form
-
+import Logic
 def display(event):
     item = modeDropdown.get()
     print(item)
@@ -104,6 +104,9 @@ def displayTVShows():
         deleteButton.pack()
         editButton.pack(pady="10")
 mainWindow = tk.Tk()
+Logic.setup()
+# This tests if the database code is working from here by adding or deleting some example reviews
+#Logic.test()
 # this sets starting window size
 mainWindow.geometry("400x400")
 

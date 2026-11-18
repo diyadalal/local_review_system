@@ -1,0 +1,27 @@
+CREATE TABLE Restaurants (
+restaurant_id INTEGER PRIMARY KEY AUTOINCREMENT,
+name TEXT NOT NULL,
+review TEXT NOT NULL,
+rating INTEGER NOT NULL,
+image_filename TEXT,
+address TEXT NOT NULL,
+cuisine TEXT NOT NULL
+);
+CREATE TABLE Movies(
+movie_id INTEGER PRIMARY KEY AUTOINCREMENT,
+name TEXT NOT NULL,
+review TEXT NOT NULL,
+rating INTEGER NOT NULL,
+image_filename TEXT,
+filmlength TEXT NOT NULL,
+genre TEXT NOT NULL
+);
+CREATE TABLE Shows(
+show_id INTEGER PRIMARY KEY AUTOINCREMENT,
+name TEXT NOT NULL,
+review TEXT NOT NULL,
+rating INTEGER NOT NULL,
+image_filename TEXT,
+numberOfEpisodes INTEGER NOT NULL,
+genre TEXT NOT NULL
+);
