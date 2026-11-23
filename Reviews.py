@@ -1,10 +1,10 @@
-"""Pop-up form for adding or editing review.
-    Note: Editing reviews leads to add for now, since there's no saved reviews.
-"""
+"""Pop-up form for adding, editing and deleting reviews."""
 
 import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
+
+import Logic
 
 # Extra fields shown for each category
 EXTRA_FIELDS = {
@@ -20,7 +20,7 @@ def open_review_form(parent, category, on_submit=None, initial=None):
     action = "Edit" if editing else "Add"
 
     win = tk.Toplevel(parent)
-    win.title(f"{action} {category} review (v2)")
+    win.title(f"{action} {category} review")
     win.minsize(440, 520)   # grows automatically if the content needs more room
     win.transient(parent)   # stay on top of the main window
     win.grab_set()          # block the main window until closed
@@ -104,12 +104,27 @@ def open_review_form(parent, category, on_submit=None, initial=None):
                 "review": review, "image": imagePath["value"]}
         for label in EXTRA_FIELDS.get(category, []):
             data[label] = fields[label].get().strip()
+        if "Number of episodes" in data:
+            try:
+                if int(data["Number of episodes"]) < 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning("Invalid episodes",
+                                       "Number of episodes must be a whole number.", parent=win)
+                return
 
+        # Save to the database
+        if editing:
+            ok = Logic.updateReview(category, initial["id"], data)
+        else:
+            ok = Logic.addReview(category, data)
+        if not ok:
+            messagebox.showerror("Could not save", "Saving the review failed. Check the console for details.", parent=win)
+            return
+
+        win.destroy()
         if on_submit:
             on_submit(data)
-        else:
-            print(data)
-        win.destroy()
 
     # Pinned to the bottom of the window
     buttons = ttk.Frame(win, padding=(15, 10))
@@ -119,3 +134,13 @@ def open_review_form(parent, category, on_submit=None, initial=None):
 
     fields["Name"].focus()
     win.bind("<Escape>", lambda e: win.destroy())
+
+def delete_review(parent, category, review_id, name="", on_deleted=None):
+    label = f'"{name}"' if name else "this review"
+    if not messagebox.askyesno("Delete review", f"Delete {label}? This can't be undone.", parent=parent):
+        return
+    if not Logic.deleteReview(category, review_id):
+        messagebox.showerror("Could not delete", "Deleting the review failed.", parent=parent)
+        return
+    if on_deleted:
+        on_deleted()

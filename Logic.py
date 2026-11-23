@@ -1,5 +1,7 @@
 import sqlite3
 import os
+import shutil
+
 def setup():
     dbFile = "reviewDatabase.db"
      # Checking if there not is a db file in the filepath passed in.
@@ -10,6 +12,7 @@ def setup():
             connection.executescript(t.read())
         connection.commit()
         connection.close()
+
 def getReviews(type):
     connection = sqlite3.connect("reviewDatabase.db")
     # we can access the columns by name with dictionary with this
@@ -19,7 +22,7 @@ def getReviews(type):
     if type == "Restaurant":
        cur.execute("SELECT * FROM Restaurants")
        items = cur.fetchall()
-    elif type == "TV":
+    elif type == "TV" or type == "TV show":
         cur.execute("SELECT * FROM Shows")
         items = cur.fetchall()
     elif type == "Movie":
@@ -27,51 +30,172 @@ def getReviews(type):
         items = cur.fetchall()
     connection.close()
     return items
+
 def addMovie(name,review, rating, image_filename, filmlength, genre):
     connection = sqlite3.connect("reviewDatabase.db")
     cur = connection.cursor()
+    success = False
     try:
           cur.execute("""INSERT INTO Movies (name, review, rating, image_filename, filmlength, genre) VALUES 
                         (?,?,?,?,?,?)""", (name,review, rating, image_filename, filmlength, genre))
           connection.commit()
+          success = True
     except Exception as e:
           print("Error inserting into movie table" + e.args[0])
     connection.close()
+    return success
+
 def addRestaurant(name,review, rating, image_filename, address, cuisine):
     connection = sqlite3.connect("reviewDatabase.db")
     cur = connection.cursor()
+    success = False
     try:
        cur.execute("""INSERT INTO Restaurants (name,review, rating, image_filename, address, cuisine) VALUES
                      (?,?,?,?,?,?)""", (name,review, rating, image_filename, address, cuisine))
        connection.commit()
+       success = True
     except Exception as e:
          print("Error inserting into restaurant table " + e.args[0])
     connection.close()
+    return success
+
 def addTVShow(name, review, rating, image_filename, numEps, genre):
      connection = sqlite3.connect("reviewDatabase.db")
      cur = connection.cursor()
+     success = False
      try:
         cur.execute("""INSERT INTO Shows (name,review, rating, image_filename, numberOfEpisodes, genre) VALUES
                      (?,?,?,?,?,?)""", (name,review, rating, image_filename, numEps, genre))
         connection.commit()
+        success = True
      except Exception as e:
             print("Error inserting into shows table " + e.args[0])
      connection.close()
+     return success
+
+def updateMovie(movie_id, name, review, rating, image_filename, filmlength, genre):
+    connection = sqlite3.connect("reviewDatabase.db")
+    cur = connection.cursor()
+    success = False
+    try:
+        cur.execute("""UPDATE Movies SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+                       filmlength=?, genre=? WHERE movie_id=?""",
+                    (name, review, rating, image_filename, filmlength, genre, movie_id))
+        connection.commit()
+        success = cur.rowcount > 0
+    except Exception as e:
+        print("Error updating movie table " + e.args[0])
+    connection.close()
+    return success
+
+def updateRestaurant(restaurant_id, name, review, rating, image_filename, address, cuisine):
+    connection = sqlite3.connect("reviewDatabase.db")
+    cur = connection.cursor()
+    success = False
+    try:
+        cur.execute("""UPDATE Restaurants SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+                       address=?, cuisine=? WHERE restaurant_id=?""",
+                    (name, review, rating, image_filename, address, cuisine, restaurant_id))
+        connection.commit()
+        success = cur.rowcount > 0
+    except Exception as e:
+        print("Error updating restaurant table " + e.args[0])
+    connection.close()
+    return success
+
+def updateTVShow(show_id, name, review, rating, image_filename, numEps, genre):
+    connection = sqlite3.connect("reviewDatabase.db")
+    cur = connection.cursor()
+    success = False
+    try:
+        cur.execute("""UPDATE Shows SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+                       numberOfEpisodes=?, genre=? WHERE show_id=?""",
+                    (name, review, rating, image_filename, numEps, genre, show_id))
+        connection.commit()
+        success = cur.rowcount > 0
+    except Exception as e:
+        print("Error updating shows table " + e.args[0])
+    connection.close()
+    return success
+
 def deleteReview(type, id):
     connection = sqlite3.connect("reviewDatabase.db")
     cur = connection.cursor()
+    success = False
     try:
         if type == "Restaurant":
             cur.execute("DELETE FROM Restaurants WHERE restaurant_id=?", (id,))
             connection.commit()
-        elif type == "TV":
+        elif type == "TV" or type == "TV show":
             cur.execute("DELETE FROM Shows WHERE show_id=?", (id,))
             connection.commit()
         elif type == "Movie":
             cur.execute("DELETE FROM Movies WHERE movie_id=?", (id,))
             connection.commit()
+        success = cur.rowcount > 0
     except Exception as e:
         print("Error deleting review" + e.args[0])
+    connection.close()
+    return success
+
+# ---- Helping Functions ----
+
+def saveImage(path):
+    # Copies the image the user picked into the images folder and returns the filename
+    if not path:
+        return None
+    os.makedirs("images", exist_ok=True)
+    filename = os.path.basename(path)
+    dest = os.path.join("images", filename)
+    if os.path.abspath(path) != os.path.abspath(dest):
+        base, ext = os.path.splitext(filename)
+        n = 1
+        while os.path.exists(dest):
+            filename = base + "_" + str(n) + ext
+            dest = os.path.join("images", filename)
+            n += 1
+        shutil.copy(path, dest)
+    return filename
+
+def addReview(category, data):
+    image = saveImage(data.get("image"))
+    if category == "Restaurant":
+        return addRestaurant(data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
+    elif category == "Movie":
+        return addMovie(data["name"], data["review"], data["rating"], image, data["Length"], data["Genre"])
+    elif category == "TV" or category == "TV show":
+        return addTVShow(data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
+    return False
+
+def updateReview(category, review_id, data):
+    image = saveImage(data.get("image"))
+    if category == "Restaurant":
+        return updateRestaurant(review_id, data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
+    elif category == "Movie":
+        return updateMovie(review_id, data["name"], data["review"], data["rating"], image, data["Length"], data["Genre"])
+    elif category == "TV" or category == "TV show":
+        return updateTVShow(review_id, data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
+    return False
+
+def rowToForm(category, row):
+    initial = {"name": row["name"], "rating": row["rating"], "review": row["review"]}
+    if row["image_filename"]:
+        initial["image"] = os.path.join("images", row["image_filename"])
+    if category == "Restaurant":
+        initial["id"] = row["restaurant_id"]
+        initial["Address"] = row["address"]
+        initial["Cuisine"] = row["cuisine"]
+    elif category == "Movie":
+        initial["id"] = row["movie_id"]
+        initial["Genre"] = row["genre"]
+        initial["Length"] = row["filmlength"]
+    elif category == "TV" or category == "TV show":
+        initial["id"] = row["show_id"]
+        initial["Genre"] = row["genre"]
+        initial["Number of episodes"] = row["numberOfEpisodes"]
+    return initial
+
+
 # Testing Code
 """def test():
     addMovie("Avengers", "Nice Movie!", 10, "avengers.jpg", "2hr10min", "Action")
