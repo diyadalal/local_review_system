@@ -14,15 +14,14 @@ EXTRA_FIELDS = {
 }
 
 
-def open_review_form(parent, category, on_submit=None, initial=None):
+def open_review_form(win, category, on_submit=None, initial=None):
     editing = initial is not None
     initial = initial or {}
     action = "Edit" if editing else "Add"
 
-    win = tk.Toplevel(parent)
+
     win.title(f"{action} {category} review")
     win.minsize(440, 520)   # grows automatically if the content needs more room
-    win.transient(parent)   # stay on top of the main window
     win.grab_set()          # block the main window until closed
 
     body = ttk.Frame(win, padding=15)
@@ -123,6 +122,7 @@ def open_review_form(parent, category, on_submit=None, initial=None):
             return
 
         win.destroy()
+        print("Window Destroyed!")
         if on_submit:
             on_submit(data)
 
