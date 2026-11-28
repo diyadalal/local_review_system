@@ -6,12 +6,35 @@ def setup():
     dbFile = "reviewDatabase.db"
      # Checking if there not is a db file in the filepath passed in.
      # This code creates the database and table for it if a db file doesn't exist.
-    if not os.path.isfile(dbFile):
-        connection = sqlite3.connect("reviewDatabase.db")
+    isNew = not os.path.isfile(dbFile)
+    connection = sqlite3.connect("reviewDatabase.db")
+    if isNew:
         with open("schema.sql") as t:
             connection.executescript(t.read())
-        connection.commit()
-        connection.close()
+    # starter entries (shared through seed.sql) so the app isn't empty the first time it runs.
+    if connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+        seedMissing(connection)
+        connection.execute("PRAGMA user_version = 1")
+    connection.commit()
+    connection.close()
+
+def seedMissing(connection):
+    # Copies seed data into the db
+    if not os.path.isfile("seed.sql"):
+        return
+    temp = sqlite3.connect(":memory:")
+    with open("schema.sql") as t:
+        temp.executescript(t.read())
+    with open("seed.sql", encoding="utf-8") as t:
+        temp.executescript(t.read())
+    for table, idColumn in (("Restaurants", "restaurant_id"), ("Movies", "movie_id"), ("Shows", "show_id")):
+        columns = [c[1] for c in temp.execute("PRAGMA table_info(" + table + ")") if c[1] != idColumn]
+        existing = {r[0] for r in connection.execute("SELECT name FROM " + table)}
+        for row in temp.execute("SELECT " + ", ".join(columns) + " FROM " + table):
+            if row[0] not in existing:      # columns[0] is "name"
+                connection.execute("INSERT INTO " + table + " (" + ", ".join(columns) + ") VALUES ("
+                                   + ", ".join("?" * len(columns)) + ")", row)
+    temp.close()
 
 def getReviews(type):
     connection = sqlite3.connect("reviewDatabase.db")
@@ -224,16 +247,3 @@ for tv in TvResults:
 MovieResults = getReviews("Movie")
 for movie in MovieResults:
     print(str(movie["movie_id"]) + " " + movie["name"] + " "  + movie["review"] + " " + str(movie["rating"]) + " " + movie["filmlength"] +  " " + movie["genre"])"""
-
-
-
-
-
-
-
-
-
-
-
-
-

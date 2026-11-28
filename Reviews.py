@@ -22,7 +22,7 @@ def open_review_form(win, category, on_submit=None, initial=None):
 
     win.title(f"{action} {category} review")
     win.minsize(440, 520)   # grows automatically if the content needs more room
-    win.grab_set()          # block the main window until closed
+    win.configure(bg=ttk.Style().lookup("TFrame", "background") or win.cget("bg"))   # match the main window
 
     body = ttk.Frame(win, padding=15)
     body.pack(fill="both", expand=True)
@@ -57,7 +57,7 @@ def open_review_form(win, category, on_submit=None, initial=None):
 
     # Review text
     ttk.Label(body, text="Review").grid(row=row, column=0, sticky="nw", pady=4)
-    reviewText = tk.Text(body, height=6, wrap="word")
+    reviewText = tk.Text(body, height=6, wrap="word", bg="#3d4049", fg="#e8eef9", insertbackground="#e8eef9")
     reviewText.insert("1.0", initial.get("review", ""))
     reviewText.grid(row=row, column=1, sticky="ew", pady=4)
     row += 1
@@ -103,6 +103,9 @@ def open_review_form(win, category, on_submit=None, initial=None):
                 "review": review, "image": imagePath["value"]}
         for label in EXTRA_FIELDS.get(category, []):
             data[label] = fields[label].get().strip()
+            if not data[label]:     # these are NOT NULL in the database but "" was accepted
+                messagebox.showwarning("Missing " + label.lower(), "Please enter the " + label.lower() + ".", parent=win)
+                return
         if "Number of episodes" in data:
             try:
                 if int(data["Number of episodes"]) < 0:
@@ -122,18 +125,22 @@ def open_review_form(win, category, on_submit=None, initial=None):
             return
 
         win.destroy()
-        print("Window Destroyed!")
         if on_submit:
             on_submit(data)
 
     # Pinned to the bottom of the window
     buttons = ttk.Frame(win, padding=(15, 10))
     buttons.pack(side="bottom", fill="x", before=body)
-    ttk.Button(buttons, text="Save changes" if editing else "Submit review",command=submit).pack(side="right")
+    ttk.Button(buttons, text="Save changes" if editing else "Submit review", style="Accent.TButton", command=submit).pack(side="right")
     ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="right", padx=6)
 
     fields["Name"].focus()
     win.bind("<Escape>", lambda e: win.destroy())
+    try:
+        win.wait_visibility()   # grab_set raises TclError if the window is not on screen yet
+        win.grab_set()          # block the main window until closed
+    except tk.TclError:
+        pass
 
 def delete_review(parent, category, review_id, name="", on_deleted=None):
     label = f'"{name}"' if name else "this review"
