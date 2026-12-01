@@ -1,29 +1,42 @@
 import sqlite3
 import os
+import re
 import shutil
+import filecmp
+
+def tablesExist(connection):
+    names = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    return {"Restaurants", "Movies", "Shows"} <= names
 
 def setup():
-    dbFile = "reviewDatabase.db"
-     # Checking if there not is a db file in the filepath passed in.
-     # This code creates the database and table for it if a db file doesn't exist.
-    isNew = not os.path.isfile(dbFile)
     connection = sqlite3.connect("reviewDatabase.db")
-    if isNew:
-        with open("schema.sql") as t:
-            connection.executescript(t.read())
-    # starter entries (shared through seed.sql) so the app isn't empty the first time it runs.
-    if connection.execute("PRAGMA user_version").fetchone()[0] == 0:
-        seedMissing(connection)
-        connection.execute("PRAGMA user_version = 1")
-    connection.commit()
-    connection.close()
+    try:
+        # We check for the tables instead of checking for the file: connect() creates an empty file straight away,
+        # so a failed first run would otherwise leave a database without tables that never gets fixed.
+        if not tablesExist(connection):
+            try:
+                with open("schema.sql", encoding="utf-8") as t:
+                    connection.executescript(t.read())
+            except Exception:
+                # there were no tables before, so nothing is lost by starting over on the next run
+                connection.close()
+                os.remove("reviewDatabase.db")
+                raise
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version < 1:
+            seedMissing(connection)
+            version = 1
+        connection.execute("PRAGMA user_version = " + str(version))
+        connection.commit()
+    finally:
+        connection.close()
 
 def seedMissing(connection):
     # Copies seed data into the db
     if not os.path.isfile("seed.sql"):
         return
     temp = sqlite3.connect(":memory:")
-    with open("schema.sql") as t:
+    with open("schema.sql", encoding="utf-8") as t:
         temp.executescript(t.read())
     with open("seed.sql", encoding="utf-8") as t:
         temp.executescript(t.read())
@@ -40,18 +53,20 @@ def getReviews(type):
     connection = sqlite3.connect("reviewDatabase.db")
     # we can access the columns by name with dictionary with this
     connection.row_factory=sqlite3.Row
-    cur = connection.cursor()
     items = None
-    if type == "Restaurant":
-       cur.execute("SELECT * FROM Restaurants")
-       items = cur.fetchall()
-    elif type == "TV" or type == "TV show":
-        cur.execute("SELECT * FROM Shows")
-        items = cur.fetchall()
-    elif type == "Movie":
-        cur.execute("SELECT * FROM Movies")
-        items = cur.fetchall()
-    connection.close()
+    try:
+        cur = connection.cursor()
+        if type == "Restaurant":
+            cur.execute("SELECT * FROM Restaurants")
+            items = cur.fetchall()
+        elif type == "TV" or type == "TV show":
+            cur.execute("SELECT * FROM Shows")
+            items = cur.fetchall()
+        elif type == "Movie":
+            cur.execute("SELECT * FROM Movies")
+            items = cur.fetchall()
+    finally:
+        connection.close()
     return items
 
 def addMovie(name,review, rating, image_filename, filmlength, genre):
@@ -64,7 +79,7 @@ def addMovie(name,review, rating, image_filename, filmlength, genre):
           connection.commit()
           success = True
     except Exception as e:
-          print("Error inserting into movie table" + e.args[0])
+          print("Error inserting into movie table:", e)
     connection.close()
     return success
 
@@ -78,7 +93,7 @@ def addRestaurant(name,review, rating, image_filename, address, cuisine):
        connection.commit()
        success = True
     except Exception as e:
-         print("Error inserting into restaurant table " + e.args[0])
+         print("Error inserting into restaurant table:", e)
     connection.close()
     return success
 
@@ -92,7 +107,7 @@ def addTVShow(name, review, rating, image_filename, numEps, genre):
         connection.commit()
         success = True
      except Exception as e:
-            print("Error inserting into shows table " + e.args[0])
+            print("Error inserting into shows table:", e)
      connection.close()
      return success
 
@@ -101,13 +116,13 @@ def updateMovie(movie_id, name, review, rating, image_filename, filmlength, genr
     cur = connection.cursor()
     success = False
     try:
-        cur.execute("""UPDATE Movies SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+        cur.execute("""UPDATE Movies SET name=?, review=?, rating=?, image_filename=?,
                        filmlength=?, genre=? WHERE movie_id=?""",
                     (name, review, rating, image_filename, filmlength, genre, movie_id))
         connection.commit()
         success = cur.rowcount > 0
     except Exception as e:
-        print("Error updating movie table " + e.args[0])
+        print("Error updating movie table:", e)
     connection.close()
     return success
 
@@ -116,13 +131,13 @@ def updateRestaurant(restaurant_id, name, review, rating, image_filename, addres
     cur = connection.cursor()
     success = False
     try:
-        cur.execute("""UPDATE Restaurants SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+        cur.execute("""UPDATE Restaurants SET name=?, review=?, rating=?, image_filename=?,
                        address=?, cuisine=? WHERE restaurant_id=?""",
                     (name, review, rating, image_filename, address, cuisine, restaurant_id))
         connection.commit()
         success = cur.rowcount > 0
     except Exception as e:
-        print("Error updating restaurant table " + e.args[0])
+        print("Error updating restaurant table:", e)
     connection.close()
     return success
 
@@ -131,13 +146,13 @@ def updateTVShow(show_id, name, review, rating, image_filename, numEps, genre):
     cur = connection.cursor()
     success = False
     try:
-        cur.execute("""UPDATE Shows SET name=?, review=?, rating=?, image_filename=COALESCE(?, image_filename),
+        cur.execute("""UPDATE Shows SET name=?, review=?, rating=?, image_filename=?,
                        numberOfEpisodes=?, genre=? WHERE show_id=?""",
                     (name, review, rating, image_filename, numEps, genre, show_id))
         connection.commit()
         success = cur.rowcount > 0
     except Exception as e:
-        print("Error updating shows table " + e.args[0])
+        print("Error updating shows table:", e)
     connection.close()
     return success
 
@@ -157,48 +172,113 @@ def deleteReview(type, id):
             connection.commit()
         success = cur.rowcount > 0
     except Exception as e:
-        print("Error deleting review" + e.args[0])
+        print("Error deleting review:", e)
     connection.close()
     return success
 
 # ---- Helping Functions ----
 
 def saveImage(path):
-    # Copies the image the user picked into the images folder and returns the filename
+    # Copies the image the user picked into the images folder
+    # Returns (filename, created). created is True only when a new file was copied, so a failed save can undo it
+    # No image gives an empty filename
     if not path:
-        return None
+        return "", False
     os.makedirs("images", exist_ok=True)
     filename = os.path.basename(path)
-    dest = os.path.join("images", filename)
-    if os.path.abspath(path) != os.path.abspath(dest):
-        base, ext = os.path.splitext(filename)
-        n = 1
-        while os.path.exists(dest):
-            filename = base + "_" + str(n) + ext
-            dest = os.path.join("images", filename)
-            n += 1
-        shutil.copy(path, dest)
-    return filename
+    if os.path.abspath(path) == os.path.abspath(os.path.join("images", filename)):
+        return filename, False      # already in the images folder (editing without changing the image)
+    base, ext = os.path.splitext(filename)
+    n = 1
+    while True:
+        dest = os.path.join("images", filename)
+        if not os.path.exists(dest):
+            shutil.copy(path, dest)
+            return filename, True
+        if filecmp.cmp(path, dest, shallow=False):
+            return filename, False  # the same picture is already stored, so reuse it
+        filename = base + "_" + str(n) + ext
+        n += 1
+
+def removeImage(filename):
+    try:
+        os.remove(os.path.join("images", filename))
+    except OSError:
+        pass
+
+def parseLength(value):
+    # Stores length as whole minutes so it can be sorted and filtered.
+    text = str(value).strip().lower()
+    minutes = None
+    m = re.fullmatch(r"(\d+):(\d{1,2})", text)
+    if m:
+        minutes = int(m.group(1)) * 60 + int(m.group(2))
+    else:
+        m = re.fullmatch(r"(\d+)\s*(?:m|min|mins|minute|minutes)?", text)
+        if m:
+            minutes = int(m.group(1))
+        else:
+            m = re.fullmatch(r"(\d+)\s*(?:h|hr|hrs|hour|hours)(?:\s*(\d+)\s*(?:m|min|mins|minute|minutes)?)?", text)
+            if m:
+                minutes = int(m.group(1)) * 60 + int(m.group(2) or 0)
+    if minutes is None or minutes <= 0:
+        return None
+    return minutes
+
+def formatLength(value):
+    # Converts minutes to text for display
+    minutes = parseLength(value)
+    if minutes is None:
+        return str(value)
+    hours, rest = divmod(minutes, 60)
+    if hours and rest:
+        return str(hours) + "h " + str(rest) + "min"
+    if hours:
+        return str(hours) + "h"
+    return str(rest) + " min"
+
 
 def addReview(category, data):
-    image = saveImage(data.get("image"))
+    if category == "Movie":
+        length = parseLength(data["Length"])
+        if length is None:
+            return False
+    try:
+        image, created = saveImage(data.get("image"))
+    except OSError as e:
+        print("Error saving image:", e)
+        return False
+    ok = False
     if category == "Restaurant":
-        return addRestaurant(data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
+        ok = addRestaurant(data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
     elif category == "Movie":
-        return addMovie(data["name"], data["review"], data["rating"], image, data["Length"], data["Genre"])
+        ok = addMovie(data["name"], data["review"], data["rating"], image, length, data["Genre"])
     elif category == "TV" or category == "TV show":
-        return addTVShow(data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
-    return False
+        ok = addTVShow(data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
+    if not ok and created:
+        removeImage(image)      # the db write failed, so don't leave the copied picture behind
+    return ok
 
 def updateReview(category, review_id, data):
-    image = saveImage(data.get("image"))
+    if category == "Movie":
+        length = parseLength(data["Length"])
+        if length is None:
+            return False
+    try:
+        image, created = saveImage(data.get("image"))
+    except OSError as e:
+        print("Error saving image:", e)
+        return False
+    ok = False
     if category == "Restaurant":
-        return updateRestaurant(review_id, data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
+        ok = updateRestaurant(review_id, data["name"], data["review"], data["rating"], image, data["Address"], data["Cuisine"])
     elif category == "Movie":
-        return updateMovie(review_id, data["name"], data["review"], data["rating"], image, data["Length"], data["Genre"])
+        ok = updateMovie(review_id, data["name"], data["review"], data["rating"], image, length, data["Genre"])
     elif category == "TV" or category == "TV show":
-        return updateTVShow(review_id, data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
-    return False
+        ok = updateTVShow(review_id, data["name"], data["review"], data["rating"], image, int(data["Number of episodes"]), data["Genre"])
+    if not ok and created:
+        removeImage(image)
+    return ok
 
 def rowToForm(category, row):
     initial = {"name": row["name"], "rating": row["rating"], "review": row["review"]}
@@ -211,7 +291,7 @@ def rowToForm(category, row):
     elif category == "Movie":
         initial["id"] = row["movie_id"]
         initial["Genre"] = row["genre"]
-        initial["Length"] = row["filmlength"]
+        initial["Length"] = str(row["filmlength"])
     elif category == "TV" or category == "TV show":
         initial["id"] = row["show_id"]
         initial["Genre"] = row["genre"]

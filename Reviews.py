@@ -12,6 +12,8 @@ EXTRA_FIELDS = {
     "Movie": ["Genre", "Length"],
     "TV show": ["Genre", "Number of episodes"],
 }
+#hint at input format
+LABEL_HINTS = {"Length": "Length (e.g. 2h10m)"}
 
 
 def open_review_form(win, category, on_submit=None, initial=None):
@@ -35,7 +37,7 @@ def open_review_form(win, category, on_submit=None, initial=None):
 
     def add_entry(label, value=""):
         nonlocal row
-        ttk.Label(body, text=label).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 10))
+        ttk.Label(body, text=LABEL_HINTS.get(label, label)).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 10))
         entry = ttk.Entry(body)
         entry.insert(0, value)
         entry.grid(row=row, column=1, sticky="ew", pady=4)
@@ -73,11 +75,16 @@ def open_review_form(win, category, on_submit=None, initial=None):
             imagePath["value"] = path
             imageLabel.config(text=os.path.basename(path))
 
+    def remove_image():
+        imagePath["value"] = None
+        imageLabel.config(text="No image chosen")
+
     ttk.Label(body, text="Image").grid(row=row, column=0, sticky="w", pady=4)
     imgFrame = ttk.Frame(body)
     imgFrame.grid(row=row, column=1, sticky="ew", pady=4)
     imageLabel = ttk.Label(imgFrame, text=os.path.basename(imagePath["value"]) if imagePath["value"] else "No image chosen")
     ttk.Button(imgFrame, text="Choose...", command=choose_image).pack(side="left")
+    ttk.Button(imgFrame, text="Remove", command=remove_image).pack(side="left", padx=(6, 0))
     imageLabel.pack(side="left", padx=8)
     row += 1
 
@@ -114,6 +121,15 @@ def open_review_form(win, category, on_submit=None, initial=None):
                 messagebox.showwarning("Invalid episodes",
                                        "Number of episodes must be a whole number.", parent=win)
                 return
+
+        if "Length" in data:
+            minutes = Logic.parseLength(data["Length"])
+            if minutes is None:
+                messagebox.showwarning("Invalid length",
+                                       "Enter the length in minutes (e.g. 130) or as hours and minutes (e.g. 2h10m).",
+                                       parent=win)
+                return
+            data["Length"] = minutes     # stored as whole minutes so it can be sorted and filtered
 
         # Save to the database
         if editing:

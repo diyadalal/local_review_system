@@ -6,6 +6,7 @@
 # deleting Frames: https://stackoverflow.com/a/44955479
 """ 
 Home page with cards for each category, and the browse page with search bar, list of names and details.
+Each card maps to a page for that review category. 
 """
 import os
 import tkinter as tk
@@ -36,6 +37,10 @@ tvShowFrames= {}
 restaurantRows = None
 tvShowRows = None
 movieRows = None
+# The database id of each listbox row, in the same order as the rows (so we never have to read ids out of the text).
+restaurantIds = []
+movieIds = []
+tvShowIds = []
 # store the rows you get from the search and filter.
 currentFrame = None
 currentId = None
@@ -45,38 +50,8 @@ filterListbox = None
 
 mode = "Default"
 
-# Runs some query, we get the search results back.
-# pack forget the current names list box.
-# create a new search listbox from the parent frame.
-# pack this to the left and add scrolling behavior
-
-# Undo search
-# pack forget the search listbox
-# pack the first box.
-# update scrolling behavior back to the first box.
-# when we filter right, we get some items back in some order. 
-# 
-# Search for items of filter items, get some dictionary or list back
-# Store the items in a new listbox
-# pack_forget the origninal listbox before search
-# pack and set the scrollbar for the new listbox.
-
-# changing modes.
-# When we change modes: destroy the search and filters, set it back to the original.
-# pack that forget the original.
-
-# When we add, edit items, delete.
-# Reset search or filters back to the original listbox.
-# run the update method.
-
-
-# the update listbox method
-# destroy the names listbox and frames for the items.
-# call the get items method from the db.
-# add the items to a new listbox and frames.
 def display(event):
     item = modeDropdown.get()
-    print(item)
     global mode
     if item in ("Restaurants", "Movies", "TV-shows"):
         homeFrame.pack_forget()
@@ -120,67 +95,63 @@ def openMode(item):
 
 # call this method when you make a change in the database (update, edit, delete.)
 def updateDisplayItems():
+     keepId = currentId
      if mode == "Restaurant":
           displayRestaurants()
      if mode == "Movie":
           displayMovies()
      if mode == "TV show":
           displayTVShows()
-def updateListboxItems(event):
-    print("Updating items after destroyed!")
-    updateDisplayItems()
+     reselectItem(keepId)
+     
+def reselectItem(id):
+    # after the list is rebuilt, select the same item again (if it still exists) so its details stay visible
+    global currentId
+    if id is None:
+        return
+    if mode == "Restaurant":
+        listbox, ids = restaurantListbox, restaurantIds
+    elif mode == "Movie":
+        listbox, ids = movieListbox, movieIds
+    elif mode == "TV show":
+        listbox, ids = tvshowListbox, tvShowIds
+    else:
+        return
+    if id in ids:
+        index = ids.index(id)
+        listbox.selection_set(index)
+        listbox.see(index)
+        selectListboxItem(None)
+    else:
+        currentId = None      # it was deleted
+
 def selectListboxItem(event):
     global currentFrame
     global currentId
-    if currentFrame:
-         currentFrame.pack_forget()
     if mode == "Restaurant":
-     # gets the current index
         cI = restaurantListbox.curselection()
         if cI:
-            currentText = restaurantListbox.get(cI)
-            print(currentText)
-            idString = ""
-            # after the id colon, add all the numeric characters to get the id.
-            for c in currentText[3:]:
-                if c.isdigit():
-                    idString += c
-                else:
-                    break
-            id = int(idString)
-            print(id)
+            if currentFrame:
+                currentFrame.pack_forget()
+            id = restaurantIds[cI[0]]
             currentFrame = restaurantFrames[id]
             currentId = id
             currentFrame.pack(fill="both", expand=True, padx=24, pady=20)
     if mode == "Movie":
-         cI = movieListbox.curselection()
-         if cI:
-            currentText = movieListbox.get(cI)
-            print(currentText)
-            idString = ""
-            # after the id colon, add all the numeric characters to get the id.
-            for c in currentText[3:]:
-                if c.isdigit():
-                    idString += c
-                else:
-                    break
-            id = int(idString)
+        cI = movieListbox.curselection()
+        if cI:
+            if currentFrame:
+                currentFrame.pack_forget()
+            id = movieIds[cI[0]]
             currentFrame = movieFrames[id]
             currentId = id
             currentFrame.pack(fill="both", expand=True, padx=24, pady=20)
     if mode == "TV show":
-         cI = tvshowListbox.curselection()
-         if cI:
-            currentText = tvshowListbox.get(cI)
-            idString = ""
-            # after the id colon, add all the numeric characters to get the id.
-            for c in currentText[3:]:
-                if c.isdigit():
-                    idString += c
-                else:
-                    break
-            id = int(idString)
-            print(id)
+        cI = tvshowListbox.curselection()
+        if cI:
+            if currentFrame:
+                currentFrame.pack_forget()
+            id = tvShowIds[cI[0]]
             currentFrame = tvShowFrames[id]
             currentId = id
             currentFrame.pack(fill="both", expand=True, padx=24, pady=20)
@@ -218,7 +189,7 @@ def deleteUpdateListbox():
 def makeImageLabel(parent, filename):
     # the picture if there is one, otherwise a grey "No image" box
     try:
-        img = Image.open(os.path.join("images", filename))
+        img = Image.open(os.path.join("images", filename or ""))
         img.thumbnail((180, 180))
         photo = ImageTk.PhotoImage(img)
         label = tk.Label(parent, image=photo, bg=CARD)
@@ -232,9 +203,12 @@ def displayRestaurants():
     global restaurantListbox
     global searchListbox
     global restaurantFrames
+    global restaurantIds
+    global currentId
     if currentFrame:
         currentFrame.destroy()
         currentFrame = None
+    currentId = None
     if searchListbox:
         searchListbox.destroy()
     if filterListbox:
@@ -251,11 +225,13 @@ def displayRestaurants():
     restaurantListbox.pack(side="left", fill="both", expand=True)
     restaurantNamesFrame.pack(fill="both", expand=True)
     restaurantFrames = {}
+    restaurantIds = []
     global restaurantRows
     restaurantRows = Logic.getReviews("Restaurant")
     if restaurantRows:
         for row in restaurantRows:
-            stringItem = "id:" + str(row["restaurant_id"]) + " " + row["name"]
+            stringItem = row["name"]
+            restaurantIds.append(row["restaurant_id"])
             restaurantListbox.insert("end", stringItem)
             restaurantFrame = tk.Frame(detailPane, bg=CARD)
             nameLabel = tk.Label(restaurantFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
@@ -281,9 +257,12 @@ def displayMovies():
     global movieListbox
     global searchListbox
     global movieFrames
+    global movieIds
+    global currentId
     if currentFrame:
             currentFrame.destroy()
             currentFrame = None
+    currentId = None
     if searchListbox:
             searchListbox.destroy()
     if filterListbox:
@@ -300,17 +279,19 @@ def displayMovies():
     movieListbox.pack(side="left", fill="both", expand=True)
     movieNamesFrame.pack(fill="both", expand=True)
     movieFrames = {}
+    movieIds = []
     global movieRows
     movieRows = Logic.getReviews(mode)
     if movieRows:
         for row in movieRows:
-            stringItem = "id:" + str(row["movie_id"]) + " " + row["name"]
+            stringItem = row["name"]
+            movieIds.append(row["movie_id"])
             movieListbox.insert("end", stringItem)
             movieFrame = tk.Frame(detailPane, bg=CARD)
             nameLabel = tk.Label(movieFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
             ratingLabel = tk.Label(movieFrame, text="Rating: " + str(row["rating"]), bg=CARD, fg=TEXT)
             reviewLabel = tk.Label(movieFrame, text="Review: " + row["review"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            filmLengthLabel = tk.Label(movieFrame, text="Length: " + row["filmlength"], bg=CARD, fg=TEXT)
+            filmLengthLabel = tk.Label(movieFrame, text="Length: " + Logic.formatLength(row["filmlength"]), bg=CARD, fg=TEXT)
             genreLabel = tk.Label(movieFrame, text="Genre: " + row["genre"], bg=CARD, fg=TEXT)
             deleteButton = ttk.Button(movieFrame, text="delete review", command=deleteUpdateListbox)
             editButton = ttk.Button(movieFrame, text="edit review", style="Accent.TButton", command=editUpdateLisbox)
@@ -330,9 +311,12 @@ def displayTVShows():
     global tvshowListbox
     global searchListbox
     global tvShowFrames
+    global tvShowIds
+    global currentId
     if currentFrame:
             currentFrame.destroy()
             currentFrame = None
+    currentId = None
     if searchListbox:
             searchListbox.destroy()
     if filterListbox:
@@ -349,17 +333,19 @@ def displayTVShows():
     tvshowListbox.pack(side="left", fill="both", expand=True)
     tvshowNamesFrame.pack(fill="both", expand=True)
     tvShowFrames = {}
+    tvShowIds = []
     global tvShowRows
     tvShowRows = Logic.getReviews(mode)
     if tvShowRows:
         for row in tvShowRows:
-            stringItem = "id:" + str(row["show_id"]) + " " + row["name"]
+            stringItem = row["name"]
+            tvShowIds.append(row["show_id"])
             tvshowListbox.insert("end", stringItem)
             tvFrame = tk.Frame(detailPane, bg=CARD)
             nameLabel = tk.Label( tvFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
             ratingLabel = tk.Label( tvFrame, text="Rating: " + str(row["rating"]),  bg=CARD, fg=TEXT)
             reviewLabel = tk.Label( tvFrame, text="Review: " + row["review"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            numberOfEpisodesLabel = tk.Label(tvFrame, text="NumberEps: " + str(row["numberOfEpisodes"]), bg=CARD, fg=TEXT)
+            numberOfEpisodesLabel = tk.Label(tvFrame, text="Number of Episodes: " + str(row["numberOfEpisodes"]), bg=CARD, fg=TEXT)
             genreLabel = tk.Label( tvFrame, text="Genre: " + row["genre"], bg=CARD, fg=TEXT)
             deleteButton = ttk.Button(tvFrame, text="delete review", command=deleteUpdateListbox)
             editButton = ttk.Button( tvFrame, text="edit review", style="Accent.TButton", command=editUpdateLisbox)
@@ -421,11 +407,11 @@ modeDropdown.set("Home")
 
 # Important to remember must use: "<<ComboboxSelected>>" string exactly to get event to work.
 modeDropdown.bind("<<ComboboxSelected>>", display)
-restaurantfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest/Lowest", "Lowest/Highest", "Range", "Name", "address", "Cuisine"], state="readonly")
+restaurantfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Address", "Cuisine"], state="readonly")
 restaurantfilterDropdown.set("Filter")
-moviefilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest/Lowest", "Lowest/Highest", "Range", "Name", "Genre", "movieLength"], state="readonly")
+moviefilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Genre", "Movie Length"], state="readonly")
 moviefilterDropdown.set("Filter")
-TvShowfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest/Lowest", "Lowest/Highest", "Range", "Name", "Genre", "numberofEps"], state="readonly")
+TvShowfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Genre", "Number of Episodes"], state="readonly")
 TvShowfilterDropdown.set("Filter")
 modeDropdown.pack(side="right", padx=22)
 restaurantfilterDropdown.pack_forget()
@@ -495,46 +481,6 @@ for column, (title, blurb) in enumerate([("Restaurants", "Places you've eaten"),
     ttk.Button(card, text="Browse", style="Accent.TButton", command=lambda t=title: openMode(t)).pack(
         anchor="w", padx=18, pady=(14, 18))
 homeFrame.pack(fill="both", expand=True, padx=28, pady=22)
-# Make the scrollable frame to store the frames
-"""canvas = tk.Canvas(mainWindow)
-canvas.pack(side="left", fill="both", expand=True)
 
-scrollbar = tk.Scrollbar(mainWindow, orient="vertical", command=canvas.yview)
-scrollbar.pack(side="right", fill="y")
-
-#add the scrollbar to canvas
-canvas.configure(yscrollcommand=scrollbar.set)
-scrollableFrame = tk.Frame(canvas)
-# anchor tells us where to start putting elements, nw means top left.
-# this puts the frame in the canvas at x=0, y=0 in the canvas.
-canvas.create_window((0,0), window=scrollableFrame,  anchor="nw")
-
-# bbox("all") is used to make the scroll area bigger.
-scrollableFrame.bind("<Configure>", lambda event: canvas.configure(scrollregion=canvas.bbox("all")))
-
-restaurantFrame = tk.Frame(scrollableFrame, bg="light grey")
-
-
-tvFrame = tk.Frame(scrollableFrame, bg="light grey")
-
-
-movieFrame = tk.Frame(scrollableFrame, bg="light grey")"""
-
-"""imageFile = Image.open("./images/restaurantTestImage.jpg")
-smallResImage = imageFile.resize((200, 200))
-  # there is a bug if this is not globally referenced.
-ImagePR = ImageTk.PhotoImage(smallResImage)
-
-imageFile2 = Image.open("./images/movie.jpg")
-smallMovieImage = imageFile2.resize((200, 200))
-  # there is a bug if this is not globally referenced.
-ImagePM = ImageTk.PhotoImage(smallMovieImage)
-
-imageFile3 = Image.open("./images/tv.jpg")
-smallTImage = imageFile3.resize((200, 200))
-  # there is a bug if this is not globally referenced.
-ImagePT = ImageTk.PhotoImage(smallTImage)"""
-
-# this keeps the window open and events are handles
 
 mainWindow.mainloop()
