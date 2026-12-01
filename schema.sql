@@ -13,7 +13,7 @@ name TEXT NOT NULL,
 review TEXT NOT NULL,
 rating INTEGER NOT NULL,
 image_filename TEXT,
-filmlength TEXT NOT NULL,
+filmlength INTEGER NOT NULL,
 genre TEXT NOT NULL
 );
 CREATE TABLE Shows(
