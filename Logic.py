@@ -298,9 +298,112 @@ def rowToForm(category, row):
         initial["Number of episodes"] = row["numberOfEpisodes"]
     return initial
 
+def filterReviews(category, property_name, value):
+    connection = sqlite3.connect("reviewDatabase.db")
+    connection.row_factory = sqlite3.Row
+    cur = connection.cursor()
 
+    # Allowed properties for each category
+    filters = {
+        "Restaurant": {
+            "name": ("Restaurants", "name", "text"),
+            "cuisine": ("Restaurants", "cuisine", "text"),
+            "address": ("Restaurants", "address", "text"),
+            "rating": ("Restaurants", "rating", "number")
+        },
+
+        "Movie": {
+            "name": ("Movies", "name", "text"),
+            "genre": ("Movies", "genre", "text"),
+            "filmlength": ("Movies", "filmlength", "text"),
+            "rating": ("Movies", "rating", "number")
+        },
+
+        "TV": {
+            "name": ("Shows", "name", "text"),
+            "genre": ("Shows", "genre", "text"),
+            "numberOfEpisodes": (
+                "Shows", "numberOfEpisodes", "number"
+            ),
+            "rating": ("Shows", "rating", "number")
+        },
+
+        "TV show": {
+            "name": ("Shows", "name", "text"),
+            "genre": ("Shows", "genre", "text"),
+            "numberOfEpisodes": (
+                "Shows", "numberOfEpisodes", "number"
+            ),
+            "rating": ("Shows", "rating", "number")
+        }
+    }
+
+    # Check whether the requested property is supported
+    if category not in filters or property_name not in filters[category]:
+        connection.close()
+        return []
+
+    table, column, data_type = filters[category][property_name]
+
+    # Text properties use partial, case-insensitive matching
+    if data_type == "text":
+        query = (
+            f"SELECT * FROM {table} "
+            f"WHERE LOWER({column}) LIKE LOWER(?)"
+        )
+        cur.execute(query, ("%" + str(value) + "%",))
+
+    # Numeric properties use exact matching
+    else:
+        try:
+            value = int(value)
+        except (ValueError, TypeError):
+            connection.close()
+            return []
+
+        query = f"SELECT * FROM {table} WHERE {column} = ?"
+        cur.execute(query, (value,))
+
+    results = cur.fetchall()
+    connection.close()
+
+    return results
+
+def getReviewById(category, review_id):
+    connection = sqlite3.connect("reviewDatabase.db")
+    connection.row_factory = sqlite3.Row
+    cur = connection.cursor()
+
+    if category == "Restaurant":
+        cur.execute(
+            "SELECT * FROM Restaurants WHERE restaurant_id = ?",
+            (review_id,)
+        )
+
+    elif category == "Movie":
+        cur.execute(
+            "SELECT * FROM Movies WHERE movie_id = ?",
+            (review_id,)
+        )
+
+    elif category == "TV" or category == "TV show":
+        cur.execute(
+            "SELECT * FROM Shows WHERE show_id = ?",
+            (review_id,)
+        )
+
+    else:
+        connection.close()
+        return None
+
+    review = cur.fetchone()
+    connection.close()
+
+    return review
+
+"""
 # Testing Code
-"""def test():
+def test():
     addMovie("Avengers", "Nice Movie!", 10, "avengers.jpg", "2hr10min", "Action")
     addMovie("TacosM", "Nice Movie!", 10, "tacosM.jpg", "2hr10min", "Action")
     addMovie("MysteryM", "Nice Movie!", 10, "tacosM.jpg", "2hr10min", "MysteryM")
@@ -327,3 +430,4 @@ for tv in TvResults:
 MovieResults = getReviews("Movie")
 for movie in MovieResults:
     print(str(movie["movie_id"]) + " " + movie["name"] + " "  + movie["review"] + " " + str(movie["rating"]) + " " + movie["filmlength"] +  " " + movie["genre"])"""
+
