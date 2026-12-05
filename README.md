@@ -24,7 +24,7 @@ python MainPage.py
 
 ## Using the app
 
-**Home page.** Click a category card (or pick one in the dropdown at the top right) to open it. Click the "Review Hub" title to return home.
+**Home page.** Click a category card (or pick one in the dropdown at the top right) to open it.
 
 **Browsing.** Pick a name in the list on the left to see its details on the right: picture, rating, review and the category's extra fields.
 
@@ -44,5 +44,4 @@ On first run the app creates `reviewDatabase.db` from `schema.sql`, then adds th
 
 - Seeding runs only once. Changing `seed.sql` later has no effect on an existing database.
 - To start over, close the app and delete `reviewDatabase.db`. The next run rebuilds it, and any reviews you added yourself are lost. The pictures in `images/` are kept.
-- To add new seed rows without losing your data, raise the version number in `Logic.setup()` (change `if version < 1:` and `version = 1` to `2`, and so on). Only rows whose name isn't already in the table are added, and existing rows are never updated.
 - If a column is added or changed in `schema.sql`, an existing database is not updated. Delete it to apply the new schema.
