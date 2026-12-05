@@ -298,136 +298,98 @@ def rowToForm(category, row):
         initial["Number of episodes"] = row["numberOfEpisodes"]
     return initial
 
-def filterReviews(category, property_name, value):
-    connection = sqlite3.connect("reviewDatabase.db")
-    connection.row_factory = sqlite3.Row
-    cur = connection.cursor()
+# ---- Searching and Filtering ----
 
-    # Allowed properties for each category
-    filters = {
-        "Restaurant": {
-            "name": ("Restaurants", "name", "text"),
-            "cuisine": ("Restaurants", "cuisine", "text"),
-            "address": ("Restaurants", "address", "text"),
-            "rating": ("Restaurants", "rating", "number")
-        },
+# filterable columns per category and their corresponding database column names
+SEARCH_TABLES = {
+    "Restaurant": ("Restaurants", "restaurant_id", {"Name": "name", "Address": "address", "Cuisine": "cuisine"}, {}),
+    "Movie": ("Movies", "movie_id", {"Name": "name", "Genre": "genre"}, {"Movie Length": "filmlength"}),
+    "TV show": ("Shows", "show_id", {"Name": "name", "Genre": "genre"}, {"Number of Episodes": "numberOfEpisodes"}),
+}
+# sort oldest/newest based on database id
+SORT_DIRECTIONS = {"Oldest First": "ASC", "Newest First": "DESC"}
 
-        "Movie": {
-            "name": ("Movies", "name", "text"),
-            "genre": ("Movies", "genre", "text"),
-            "filmlength": ("Movies", "filmlength", "text"),
-            "rating": ("Movies", "rating", "number")
-        },
+def parseRange(text, parseValue, what):
+    #turn input text into a range or number to filter for
+    parts = re.split(r"\s*(?:-|\u2013|\u2014|\bto\b)\s*", text.strip().lower())
+    if len(parts) > 2 or not any(parts):
+        raise ValueError("Enter " + what + " as a single value or a range, e.g. 7-9.")
+    values = []
+    for part in parts:
+        if part == "":
+            values.append(None)
+            continue
+        value = parseValue(part)
+        if value is None:
+            raise ValueError("Could not read \"" + part + "\" as " + what + ".")
+        values.append(value)
+    if len(values) == 1:
+        return values[0], values[0]
+    low, high = values
+    if low is not None and high is not None and low > high:
+        low, high = high, low
+    return low, high
 
-        "TV": {
-            "name": ("Shows", "name", "text"),
-            "genre": ("Shows", "genre", "text"),
-            "numberOfEpisodes": (
-                "Shows", "numberOfEpisodes", "number"
-            ),
-            "rating": ("Shows", "rating", "number")
-        },
+def parseWholeNumber(text):
+    return int(text) if re.fullmatch(r"\d+", text) else None
 
-        "TV show": {
-            "name": ("Shows", "name", "text"),
-            "genre": ("Shows", "genre", "text"),
-            "numberOfEpisodes": (
-                "Shows", "numberOfEpisodes", "number"
-            ),
-            "rating": ("Shows", "rating", "number")
-        }
-    }
-
-    # Check whether the requested property is supported
-    if category not in filters or property_name not in filters[category]:
-        connection.close()
+def filterReviews(category, text="", filterMode="Name"):
+    # Returns the rows for a category, matching the search text and sorted by the chosen filter option.
+    # Raises ValueError when the text can't be understood for the chosen option.
+    if category == "TV":
+        category = "TV show"
+    if category not in SEARCH_TABLES:
         return []
+    table, idColumn, textColumns, numberColumns = SEARCH_TABLES[category]
+    text = (text or "").strip()
+    where, params, order = [], [], ""
 
-    table, column, data_type = filters[category][property_name]
+    def addRange(column, low, high):
+        if low is not None:
+            where.append("CAST(" + column + " AS INTEGER) >= ?")
+            params.append(low)
+        if high is not None:
+            where.append("CAST(" + column + " AS INTEGER) <= ?")
+            params.append(high)
 
-    # Text properties use partial, case-insensitive matching
-    if data_type == "text":
-        query = (
-            f"SELECT * FROM {table} "
-            f"WHERE LOWER({column}) LIKE LOWER(?)"
-        )
-        cur.execute(query, ("%" + str(value) + "%",))
+    def addText(column):
+        # escape % and _ so they are matched literally
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        where.append("LOWER(" + column + ") LIKE LOWER(?) ESCAPE '\\'")
+        params.append("%" + escaped + "%")
 
-    # Numeric properties use exact matching
+    if filterMode == "Range":
+        if text:
+            def parseRating(piece):
+                value = parseWholeNumber(piece)
+                return value if value is not None and 0 <= value <= 10 else None
+            addRange("rating", *parseRange(text, parseRating, "a rating from 0 to 10"))
+    elif filterMode in numberColumns:
+        if text:
+            if filterMode == "Movie Length":
+                addRange(numberColumns[filterMode], *parseRange(text, parseLength, "a length (e.g. 90, 2h or 1h30m)"))
+            else:
+                addRange(numberColumns[filterMode], *parseRange(text, parseWholeNumber, "a number of episodes"))
+    elif filterMode in textColumns:
+        if text:
+            addText(textColumns[filterMode])
     else:
-        try:
-            value = int(value)
-        except (ValueError, TypeError):
-            connection.close()
-            return []
+        # one of the sort options: the search box still searches the name
+        if text:
+            addText("name")
+        if filterMode in SORT_DIRECTIONS:
+            order = " ORDER BY " + idColumn + " " + SORT_DIRECTIONS[filterMode]
 
-        query = f"SELECT * FROM {table} WHERE {column} = ?"
-        cur.execute(query, (value,))
+    query = "SELECT * FROM " + table
+    if where:
+        query += " WHERE " + " AND ".join(where)
+    query += order
 
-    results = cur.fetchall()
-    connection.close()
-
-    return results
-
-def getReviewById(category, review_id):
     connection = sqlite3.connect("reviewDatabase.db")
     connection.row_factory = sqlite3.Row
-    cur = connection.cursor()
-
-    if category == "Restaurant":
-        cur.execute(
-            "SELECT * FROM Restaurants WHERE restaurant_id = ?",
-            (review_id,)
-        )
-
-    elif category == "Movie":
-        cur.execute(
-            "SELECT * FROM Movies WHERE movie_id = ?",
-            (review_id,)
-        )
-
-    elif category == "TV" or category == "TV show":
-        cur.execute(
-            "SELECT * FROM Shows WHERE show_id = ?",
-            (review_id,)
-        )
-
-    else:
+    try:
+        return connection.execute(query, params).fetchall()
+    finally:
         connection.close()
-        return None
 
-    review = cur.fetchone()
-    connection.close()
-
-    return review
-
-"""
-# Testing Code
-def test():
-    addMovie("Avengers", "Nice Movie!", 10, "avengers.jpg", "2hr10min", "Action")
-    addMovie("TacosM", "Nice Movie!", 10, "tacosM.jpg", "2hr10min", "Action")
-    addMovie("MysteryM", "Nice Movie!", 10, "tacosM.jpg", "2hr10min", "MysteryM")
-
-    addRestaurant("Mike's", "Nice Restaurant!", 10, "Mike's.jpg", "123 W Street, San Jose, CA", "Italian")
-    addRestaurant("Rao's", "Nice Restaurant!", 10, "Mike's.jpg", "123 E Street, San Jose, CA", "Indian")   
-    addRestaurant("NagoyaSushi", "Nice Restaurant!", 10, "Mike's.jpg", "123 E Street, San Jose, CA", "Japanese")   
-
-    addTVShow("Breaking Bad", "Nice Show!", 10, "breakingBad.jpg", 100, "Comedy")
-    addTVShow("Avatar the last Airbender", "Nice Show!", 10, "avatarLast.jpg", 50, "Animated")
-    addTVShow("BadShow", "Nice Show!", 1, "badShoq.jpg", 50, "Animated")
-    deleteReview("Movie", 2)
-    deleteReview("TV", 2)
-
-Resresults = getReviews("Restaurant")
-for res in Resresults:
-     ratingStr = str(res["rating"])
-     print(str(res["restaurant_id"]) + " " + res["name"] + " " + res["review"] + " " + ratingStr + " " + res["address"] + " " + res["cuisine"])
-
-TvResults = getReviews("TV")
-for tv in TvResults:
-    print(str(tv["show_id"]) + " " + tv["name"] + " "  + tv["review"] + " " + str(tv["rating"]) + " " + str(tv["numberOfEpisodes"]) + " " + tv["genre"])
-
-MovieResults = getReviews("Movie")
-for movie in MovieResults:
-    print(str(movie["movie_id"]) + " " + movie["name"] + " "  + movie["review"] + " " + str(movie["rating"]) + " " + movie["filmlength"] +  " " + movie["genre"])"""
 

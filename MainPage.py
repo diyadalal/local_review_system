@@ -30,6 +30,12 @@ LISTBOX_STYLE = dict(width=30, font=(FONT, 12), bg=CARD, fg=TEXT, relief="flat",
                      highlightthickness=0, activestyle="none", exportselection=False,
                      selectbackground=ACCENT, selectforeground="white")
 
+# Sizes for the details panel
+IMAGE_SIZE = 280                  # image size
+TITLE_FONT = (FONT, 20, "bold")
+DETAIL_FONT = (FONT, 12)
+WRAP = 500                        # width for text to wrap
+
 restaurantFrames = {}
 movieFrames = {}
 tvShowFrames= {}
@@ -50,10 +56,20 @@ filterListbox = None
 
 mode = "Default"
 
+# The search text and filter option currently applied to the list (kept when you add, edit or delete a review)
+appliedText = ""
+appliedMode = "Name"
+FIELD_HINTS = {
+    "Range": "Type a rating range such as 7-9 (or one number), then press Search.",
+    "Movie Length": "Type a length such as 2h, 90-120 or 1h30m-2h30m, then press Search.",
+    "Number of Episodes": "Type a number or a range such as 10-30, then press Search.",
+}
+
 def display(event):
     item = modeDropdown.get()
     global mode
     if item in ("Restaurants", "Movies", "TV-shows"):
+        resetSearch()
         homeFrame.pack_forget()
         browseFrame.pack(fill="both", expand=True, padx=28, pady=22)
         addButton.pack(side="right", padx=(0, 12))
@@ -125,6 +141,58 @@ def reselectItem(id):
     else:
         currentId = None      # it was deleted
 
+def fetchRows():
+    # the rows for the current category, with the applied search, filter and sort
+    return Logic.filterReviews(mode, appliedText, appliedMode)
+
+def getFilterDropdown():
+    return {"Restaurant": restaurantfilterDropdown, "Movie": moviefilterDropdown,
+            "TV show": TvShowfilterDropdown}.get(mode)
+
+def setStatus(text, error=False):
+    resultLabel.config(text=text, fg="#ff8a80" if error else MUTED)
+
+def applySearch(event=None):
+    # runs when you search or pick an option in the filter dropdown
+    global appliedText, appliedMode
+    dropdown = getFilterDropdown()
+    if dropdown is None:
+        return
+    text = searchInput.get().strip()
+    choice = dropdown.get()
+    try:
+        rows = Logic.filterReviews(mode, text, choice)     # checked first so a bad range doesn't wipe the list
+    except ValueError as e:
+        setStatus(str(e), error=True)
+        return
+    appliedText, appliedMode = text, choice
+    updateDisplayItems()
+    if not text and choice in FIELD_HINTS:
+        setStatus(FIELD_HINTS[choice])
+    elif not text and choice == "Name":
+        setStatus("")
+    elif not text and choice not in Logic.SORT_DIRECTIONS:
+        setStatus("Type what to match in " + choice.lower() + ", then press Search.")
+    elif not rows:
+        setStatus("No matches.")
+    else:
+        setStatus(str(len(rows)) + (" result" if len(rows) == 1 else " results"))
+
+def resetSearch():
+    # clears the search box, the filter options and the status line (does not redraw the list)
+    global appliedText, appliedMode
+    appliedText = ""
+    appliedMode = "Name"
+    searchInput.delete(0, "end")
+    for dropdown in (restaurantfilterDropdown, moviefilterDropdown, TvShowfilterDropdown):
+        dropdown.set("Name")
+    setStatus("")
+
+def undoSearch():
+    resetSearch()
+    if mode in ("Restaurant", "Movie", "TV show"):
+        updateDisplayItems()
+
 def selectListboxItem(event):
     global currentFrame
     global currentId
@@ -171,7 +239,7 @@ def addUpdateListbox():
     popUpWindow.transient(mainWindow)  # stay on top of the main window
     open_review_form(popUpWindow, mode, on_submit=lambda data: updateDisplayItems())
 
-def editUpdateLisbox():
+def editUpdateListbox():
     # call diya's code
     row = getCurrentRow()
     if row is None:
@@ -190,13 +258,13 @@ def makeImageLabel(parent, filename):
     # the picture if there is one, otherwise a grey "No image" box
     try:
         img = Image.open(os.path.join("images", filename or ""))
-        img.thumbnail((180, 180))
+        img.thumbnail((IMAGE_SIZE, IMAGE_SIZE))
         photo = ImageTk.PhotoImage(img)
         label = tk.Label(parent, image=photo, bg=CARD)
         label.image = photo      # there is a bug if this is not referenced
         return label
     except Exception:
-        return tk.Label(parent, text="No image", width=22, height=8, bg=BG, fg=MUTED)
+        return tk.Label(parent, text="No image", font=DETAIL_FONT, width=34, height=14, bg=BG, fg=MUTED)
 
 def displayRestaurants():
     global currentFrame
@@ -227,30 +295,30 @@ def displayRestaurants():
     restaurantFrames = {}
     restaurantIds = []
     global restaurantRows
-    restaurantRows = Logic.getReviews("Restaurant")
+    restaurantRows = fetchRows()
     if restaurantRows:
         for row in restaurantRows:
             stringItem = row["name"]
             restaurantIds.append(row["restaurant_id"])
             restaurantListbox.insert("end", stringItem)
             restaurantFrame = tk.Frame(detailPane, bg=CARD)
-            nameLabel = tk.Label(restaurantFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            ratingLabel = tk.Label(restaurantFrame, text="Rating: " + str(row["rating"]), bg=CARD, fg=TEXT)
-            reviewLabel = tk.Label(restaurantFrame, text="Review: " + row["review"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            addressLabel = tk.Label(restaurantFrame, text="Address: " + row["address"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            cuisineLabel = tk.Label(restaurantFrame, text="Cuisine: " + row["cuisine"], bg=CARD, fg=TEXT)
-            deleteButton = ttk.Button(restaurantFrame, text="delete review", command=deleteUpdateListbox)
-            editButton = ttk.Button(restaurantFrame, text="edit review", style="Accent.TButton", command=editUpdateLisbox)
+            nameLabel = tk.Label(restaurantFrame, text=row["name"], font=TITLE_FONT, wraplength=WRAP, justify="left", bg=CARD, fg=TEXT)
+            ratingLabel = tk.Label(restaurantFrame, text="Rating: " + str(row["rating"]), font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            reviewLabel = tk.Label(restaurantFrame, text="Review: " + row["review"], wraplength=WRAP, justify="left", font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            addressLabel = tk.Label(restaurantFrame, text="Address: " + row["address"], wraplength=WRAP, justify="left", font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            cuisineLabel = tk.Label(restaurantFrame, text="Cuisine: " + row["cuisine"], font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            deleteButton = ttk.Button(restaurantFrame, text="Delete Review", command=deleteUpdateListbox)
+            editButton = ttk.Button(restaurantFrame, text="Edit Review", style="Accent.TButton", command=editUpdateListbox)
             imageLabel = makeImageLabel(restaurantFrame, row["image_filename"])
             restaurantFrames[row["restaurant_id"]] = restaurantFrame
-            imageLabel.pack(anchor="w")
+            imageLabel.pack(anchor="w", pady=(0, 12))
             nameLabel.pack(anchor="w")
-            ratingLabel.pack(anchor="w")
-            reviewLabel.pack(anchor="w")
-            addressLabel.pack(anchor="w")
-            cuisineLabel.pack(anchor="w")
-            deleteButton.pack(anchor="w")
-            editButton.pack(anchor="w", pady="10")
+            ratingLabel.pack(anchor="w", pady=3)
+            reviewLabel.pack(anchor="w", pady=3)
+            addressLabel.pack(anchor="w", pady=3)
+            cuisineLabel.pack(anchor="w", pady=3)
+            deleteButton.pack(anchor="w", pady=(18, 6))
+            editButton.pack(anchor="w", pady=(0, 10))
 
 def displayMovies():
     global currentFrame
@@ -281,30 +349,30 @@ def displayMovies():
     movieFrames = {}
     movieIds = []
     global movieRows
-    movieRows = Logic.getReviews(mode)
+    movieRows = fetchRows()
     if movieRows:
         for row in movieRows:
             stringItem = row["name"]
             movieIds.append(row["movie_id"])
             movieListbox.insert("end", stringItem)
             movieFrame = tk.Frame(detailPane, bg=CARD)
-            nameLabel = tk.Label(movieFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            ratingLabel = tk.Label(movieFrame, text="Rating: " + str(row["rating"]), bg=CARD, fg=TEXT)
-            reviewLabel = tk.Label(movieFrame, text="Review: " + row["review"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            filmLengthLabel = tk.Label(movieFrame, text="Length: " + Logic.formatLength(row["filmlength"]), bg=CARD, fg=TEXT)
-            genreLabel = tk.Label(movieFrame, text="Genre: " + row["genre"], bg=CARD, fg=TEXT)
-            deleteButton = ttk.Button(movieFrame, text="delete review", command=deleteUpdateListbox)
-            editButton = ttk.Button(movieFrame, text="edit review", style="Accent.TButton", command=editUpdateLisbox)
+            nameLabel = tk.Label(movieFrame, text=row["name"], font=TITLE_FONT, wraplength=WRAP, justify="left", bg=CARD, fg=TEXT)
+            ratingLabel = tk.Label(movieFrame, text="Rating: " + str(row["rating"]), font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            reviewLabel = tk.Label(movieFrame, text="Review: " + row["review"], wraplength=WRAP, justify="left", font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            filmLengthLabel = tk.Label(movieFrame, text="Length: " + Logic.formatLength(row["filmlength"]), font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            genreLabel = tk.Label(movieFrame, text="Genre: " + row["genre"], font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            deleteButton = ttk.Button(movieFrame, text="Delete Review", command=deleteUpdateListbox)
+            editButton = ttk.Button(movieFrame, text="Edit Review", style="Accent.TButton", command=editUpdateListbox)
             imageLabel = makeImageLabel(movieFrame, row["image_filename"])
-            imageLabel.pack(anchor="w")
+            imageLabel.pack(anchor="w", pady=(0, 12))
             nameLabel.pack(anchor="w")
-            ratingLabel.pack(anchor="w")
-            reviewLabel.pack(anchor="w")
-            filmLengthLabel.pack(anchor="w")
+            ratingLabel.pack(anchor="w", pady=3)
+            reviewLabel.pack(anchor="w", pady=3)
+            filmLengthLabel.pack(anchor="w", pady=3)
             movieFrames[row["movie_id"]] = movieFrame
-            genreLabel.pack(anchor="w")
-            deleteButton.pack(anchor="w", pady="10")
-            editButton.pack(anchor="w", pady="10")
+            genreLabel.pack(anchor="w", pady=3)
+            deleteButton.pack(anchor="w", pady=(18, 6))
+            editButton.pack(anchor="w", pady=(0, 10))
 
 def displayTVShows():
     global currentFrame
@@ -335,39 +403,37 @@ def displayTVShows():
     tvShowFrames = {}
     tvShowIds = []
     global tvShowRows
-    tvShowRows = Logic.getReviews(mode)
+    tvShowRows = fetchRows()
     if tvShowRows:
         for row in tvShowRows:
             stringItem = row["name"]
             tvShowIds.append(row["show_id"])
             tvshowListbox.insert("end", stringItem)
             tvFrame = tk.Frame(detailPane, bg=CARD)
-            nameLabel = tk.Label( tvFrame, text=row["name"], font=(FONT, 20, "bold"), wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            ratingLabel = tk.Label( tvFrame, text="Rating: " + str(row["rating"]),  bg=CARD, fg=TEXT)
-            reviewLabel = tk.Label( tvFrame, text="Review: " + row["review"], wraplength=440, justify="left", bg=CARD, fg=TEXT)
-            numberOfEpisodesLabel = tk.Label(tvFrame, text="Number of Episodes: " + str(row["numberOfEpisodes"]), bg=CARD, fg=TEXT)
-            genreLabel = tk.Label( tvFrame, text="Genre: " + row["genre"], bg=CARD, fg=TEXT)
-            deleteButton = ttk.Button(tvFrame, text="delete review", command=deleteUpdateListbox)
-            editButton = ttk.Button( tvFrame, text="edit review", style="Accent.TButton", command=editUpdateLisbox)
+            nameLabel = tk.Label( tvFrame, text=row["name"], font=TITLE_FONT, wraplength=WRAP, justify="left", bg=CARD, fg=TEXT)
+            ratingLabel = tk.Label( tvFrame, text="Rating: " + str(row["rating"]),  font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            reviewLabel = tk.Label( tvFrame, text="Review: " + row["review"], wraplength=WRAP, justify="left", font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            numberOfEpisodesLabel = tk.Label(tvFrame, text="Number of Episodes: " + str(row["numberOfEpisodes"]), font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            genreLabel = tk.Label( tvFrame, text="Genre: " + row["genre"], font=DETAIL_FONT, bg=CARD, fg=TEXT)
+            deleteButton = ttk.Button(tvFrame, text="Delete Review", command=deleteUpdateListbox)
+            editButton = ttk.Button( tvFrame, text="Edit Review", style="Accent.TButton", command=editUpdateListbox)
             imageLabel = makeImageLabel(tvFrame, row["image_filename"])
             tvShowFrames[row["show_id"]] = tvFrame
-            imageLabel.pack(anchor="w")
+            imageLabel.pack(anchor="w", pady=(0, 12))
             nameLabel.pack(anchor="w")
-            ratingLabel.pack(anchor="w")
-            reviewLabel.pack(anchor="w")
-            numberOfEpisodesLabel.pack(anchor="w")
-            genreLabel.pack(anchor="w")
-            deleteButton.pack(anchor="w")
-            editButton.pack(anchor="w", pady="10")
+            ratingLabel.pack(anchor="w", pady=3)
+            reviewLabel.pack(anchor="w", pady=3)
+            numberOfEpisodesLabel.pack(anchor="w", pady=3)
+            genreLabel.pack(anchor="w", pady=3)
+            deleteButton.pack(anchor="w", pady=(18, 6))
+            editButton.pack(anchor="w", pady=(0, 10))
 
 mainWindow = tk.Tk()
 Logic.setup()
-# This tests if the database code is working from here by adding or deleting some example reviews
-#Logic.test()
 # this sets starting window size
-mainWindow.geometry("1000x700")
+mainWindow.geometry("1000x800")
 mainWindow.title("Review Hub")
-mainWindow.minsize(820, 580)
+mainWindow.minsize(820, 600)
 mainWindow.configure(bg=BG)
 
 #ttk styles
@@ -407,25 +473,31 @@ modeDropdown.set("Home")
 
 # Important to remember must use: "<<ComboboxSelected>>" string exactly to get event to work.
 modeDropdown.bind("<<ComboboxSelected>>", display)
-restaurantfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Address", "Cuisine"], state="readonly")
-restaurantfilterDropdown.set("Filter")
-moviefilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Genre", "Movie Length"], state="readonly")
-moviefilterDropdown.set("Filter")
-TvShowfilterDropdown = ttk.Combobox(searchFrame, values=["Filter", "Highest to Lowest", "Lowest to Highest", "Range", "Name", "Genre", "Number of Episodes"], state="readonly")
-TvShowfilterDropdown.set("Filter")
+restaurantfilterDropdown = ttk.Combobox(searchFrame, values=["Name", "Oldest First", "Newest First", "Range", "Address", "Cuisine"], state="readonly")
+restaurantfilterDropdown.set("Name")
+moviefilterDropdown = ttk.Combobox(searchFrame, values=["Name", "Oldest First", "Newest First", "Range", "Genre", "Movie Length"], state="readonly")
+moviefilterDropdown.set("Name")
+TvShowfilterDropdown = ttk.Combobox(searchFrame, values=["Name", "Oldest First", "Newest First", "Range", "Genre", "Number of Episodes"], state="readonly")
+TvShowfilterDropdown.set("Name")
 modeDropdown.pack(side="right", padx=22)
 restaurantfilterDropdown.pack_forget()
 moviefilterDropdown.pack_forget()
 TvShowfilterDropdown.pack_forget()
 # Search bar
 searchInput = ttk.Entry(searchFrame)
-button = ttk.Button(searchFrame, text="Search")
-undoButton = ttk.Button(searchFrame, text="Undo Search/Filter")
+button = ttk.Button(searchFrame, text="Search", command=applySearch)
+undoButton = ttk.Button(searchFrame, text="Undo Search/Filter", command=undoSearch)
+searchInput.bind("<Return>", applySearch)
+for dropdown in (restaurantfilterDropdown, moviefilterDropdown, TvShowfilterDropdown):
+    dropdown.bind("<<ComboboxSelected>>", applySearch)
 # fill changes with window size, this is in the horizontal direction.
 searchFrame.pack(fill="x", pady=(16, 12))
 searchInput.pack(side="left", fill="x", expand=True)
 button.pack(side="left", padx=8)
 undoButton.pack(side="left")
+# one line under the search bar for the number of results, hints and input errors
+resultLabel = tk.Label(browseFrame, text="", bg=BG, fg=MUTED, anchor="w", font=(FONT, 10))
+resultLabel.pack(fill="x", pady=(0, 6))
 
 # names on the left (listArea), details on the right (detailPane)
 bodyFrame = tk.Frame(browseFrame, bg=BG)
