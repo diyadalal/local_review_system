@@ -13,6 +13,7 @@ Built with Python, Tkinter (the interface), SQLite (the database) and Pillow (pi
 ```
 python3 -m pip install pillow
 ```
+(Use python instead of python3 on Windows)
 
 ## Running the app
 
