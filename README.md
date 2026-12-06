@@ -11,7 +11,7 @@ Built with Python, Tkinter (the interface), SQLite (the database) and Pillow (pi
 - Pillow
 
 ```
-pip install pillow
+python3 -m pip install pillow
 ```
 
 ## Running the app
@@ -19,7 +19,7 @@ pip install pillow
 cd to the project folder, then run:
 
 ```
-python MainPage.py
+python3 MainPage.py
 ```
 
 ## Using the app
